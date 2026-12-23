@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CloudGuard</title>
+<style>
+body{background:#f6f5f1;color:#172935;font:17px/1.55 system-ui;margin:6vh auto;padding:0 5%;max-width:800px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #bcccd2;padding-bottom:14px}
+a,b,small{color:#2254a1} h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.04em;line-height:1.1;margin-bottom:14px}
+form,article{background:white;padding:22px;border:1px solid #dedfdc;border-radius:12px;margin:16px 0}
+input,select,textarea,button{font:inherit;padding:9px;border:1px solid #b7c0c4;border-radius:6px;max-width:100%;box-sizing:border-box}
+textarea,input{display:block;width:100%;margin:10px 0}textarea{font:15px/1.7 monospace}
+label{display:block;margin-bottom:10px}select{margin-left:8px}
+button{cursor:pointer;background:#2254a1;color:white;padding:10px 20px;border:0}
+button:disabled{opacity:.6} article{border-left:5px solid #2254a1;overflow-wrap:anywhere}
+small{font-size:14px}h2{font-size:21px}
+</style>
+<header><b>CloudGuard</b><a href="/docs">Explorar API ↗</a></header>
+<h1>Antes de compartir la carpeta</h1>
+<p>Una liga de fútbol guarda fotos en un bucket S3 ficticio. Cambia los datos del inventario para ver qué convendría revisar. La aplicación funciona sin acceder a AWS.</p>
+<form><label>Bloqueo de acceso público<select id="bloqueo"><option value="yes">Sí</option><option value="no" selected>No</option><option value="">Sin dato</option></select></label>
+<label>Historial de versiones<select id="versiones"><option value="yes" selected>Sí</option><option value="no">No</option><option value="">Sin dato</option></select></label>
+<label>Segundo factor de la cuenta de consola<select id="doble"><option value="yes">Sí</option><option value="no">No</option><option value="" selected>Sin dato</option></select></label>
+
+<button>Ejecutar</button>
+</form>
+<section aria-live="polite"></section>
+<script>
+const salida = document.querySelector('section')
+const boton = document.querySelector('button')
+function mostrar(titulo, texto) {
+  const tarjeta = document.createElement('article')
+  const nombre = document.createElement('b')
+  nombre.textContent = titulo
+  tarjeta.append(nombre, document.createElement('br'), texto)
+  salida.append(tarjeta)
+}
+
+
+function leer(id) {
+  const valor = document.getElementById(id).value
+  if (!valor) return null
+  return valor === 'yes'
+}
+
+function datos() {
+  return {resources: [
+    {kind:'bucket', name:'fotos-liga', public_block:leer('bloqueo'), versioning:leer('versiones')},
+    {kind:'user', name:'coordinador', console:true, mfa:leer('doble')}
+  ]}
+}
+
+function presentar(resultado) {
+  const estados = {pass:'Cumple', unknown:'Sin dato', review:'Revisar'}
+  const reglas = {'S3-01':'Acceso público', 'S3-02':'Versiones', 'IAM-01':'Segundo factor'}
+  for (const fila of resultado.checks) {
+    mostrar(reglas[fila.rule] + ' · ' + estados[fila.state], fila.resource + ' · ' +
+      (fila.next_step || 'El inventario indica que está activo.'))
+  }
+}
+
+
+document.querySelector('form').onsubmit = async event => {
+  event.preventDefault()
+  boton.disabled = true
+  salida.textContent = 'Procesando…'
+  try {
+    const respuesta = await fetch('/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(datos())
+    })
+    if (!respuesta.ok) throw Error('Revisa los datos de entrada o los archivos de ejemplo.')
+    salida.replaceChildren()
+    presentar(await respuesta.json())
+  } catch (error) {
+    salida.textContent = error.message
+  } finally {
+    boton.disabled = false
+  }
+}
+</script>
+</html>
